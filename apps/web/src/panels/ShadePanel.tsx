@@ -9,7 +9,7 @@ interface Props {
   tool: Tool;
   selection: Selection | null;
   onTool: (t: Tool) => void;
-  onLoadOsm: () => Promise<number>;
+  onLoadOsm: () => Promise<{ count: number; partial: boolean }>;
   onCaster: (id: string, patch: Partial<Caster>) => void;
   onDeleteCaster: (id: string) => void;
   onSelect: (s: Selection | null) => void;
@@ -31,10 +31,16 @@ export function ShadePanel({ garden, tool, selection, onTool, onLoadOsm, onCaste
     setError(null);
     setNote(null);
     try {
-      const n = await onLoadOsm();
-      setNote(n ? `Added ${n} from OpenStreetMap. Check the heights marked "guessed".` : "OpenStreetMap has nothing mapped here. Draw what casts shade by hand.");
+      const { count, partial } = await onLoadOsm();
+      if (partial)
+        setNote(
+          count
+            ? `Added ${count} buildings from the map. Trees, walls and fences couldn't be loaded right now: draw them by hand, or try again later.`
+            : "No new buildings on the map here. Trees, walls and fences couldn't be loaded right now: draw them by hand.",
+        );
+      else setNote(count ? `Added ${count} from OpenStreetMap. Check the heights marked "guessed".` : "OpenStreetMap has nothing new mapped here. Draw what casts shade by hand.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(`${err instanceof Error ? err.message : String(err)} Draw what casts shade by hand, or try again later.`);
     } finally {
       setBusy(false);
     }

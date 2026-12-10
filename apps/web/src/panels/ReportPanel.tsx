@@ -139,7 +139,7 @@ function ClimateCards({ climate, error }: { climate: Climate | null; error: stri
         <span className="label">Frost</span>
         {f.lastSpringMedian == null && f.firstFallMedian == null ? (
           <>
-            <strong className="big">Rare</strong>
+            <strong className="big">{f.yearsWithFrost < 0.5 ? "Rare" : "Some years"}</strong>
             <span className="muted">{f.yearsWithFrost === 0 ? `no frost in ${f.years} years` : `frost in ${Math.round(f.yearsWithFrost * 100)}% of years`}</span>
           </>
         ) : (

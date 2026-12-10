@@ -23,6 +23,12 @@ interface Props {
   flyTo: { center: LngLat; zoom: number; key: number } | null;
   onDrawn: (tool: Tool, geometry: { type: string; coordinates: unknown }) => void;
   onSelect: (s: Selection | null) => void;
+  /** Gives the app a way to read building outlines from the loaded map tiles. */
+  onApi?: (api: MapApi) => void;
+}
+
+export interface MapApi {
+  tileBuildings: () => { geometry: GeoJSON.Geometry; properties: Record<string, unknown> }[];
 }
 
 const IMAGERY = {
@@ -43,11 +49,14 @@ const STYLE: StyleSpecification = {
   sources: {
     usgs: { type: "raster", tileSize: 256, ...IMAGERY.usgs },
     esri: { type: "raster", tileSize: 256, ...IMAGERY.esri },
+    // Building outlines and heights (OpenMapTiles schema), loaded but not drawn.
+    ofm: { type: "vector", url: "https://tiles.openfreemap.org/planet", attribution: "OpenFreeMap © OpenMapTiles" },
   },
   layers: [
     { id: "bg", type: "background", paint: { "background-color": "#20302a" } },
     { id: "esri", type: "raster", source: "esri", layout: { visibility: "visible" } },
     { id: "usgs", type: "raster", source: "usgs", layout: { visibility: "none" } },
+    { id: "ofm-buildings", type: "fill", source: "ofm", "source-layer": "building", paint: { "fill-opacity": 0 } },
   ],
 };
 
@@ -118,7 +127,7 @@ function addGardenLayers(map: MlMap) {
 
 const CLICKABLE = ["areas-fill", "buildings-fill", "trees-fill", "barriers"];
 
-export function MapView({ garden, tool, imagery, selection, heatmap, flyTo, onDrawn, onSelect }: Props) {
+export function MapView({ garden, tool, imagery, selection, heatmap, flyTo, onDrawn, onSelect, onApi }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const drawRef = useRef<TerraDraw | null>(null);
@@ -142,6 +151,9 @@ export function MapView({ garden, tool, imagery, selection, heatmap, flyTo, onDr
       attributionControl: false,
     });
     mapRef.current = map;
+    onApi?.({
+      tileBuildings: () => map.querySourceFeatures("ofm", { sourceLayer: "building" }).map((f) => ({ geometry: f.geometry, properties: f.properties ?? {} })),
+    });
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
     map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "© OpenStreetMap contributors" }), "bottom-right");

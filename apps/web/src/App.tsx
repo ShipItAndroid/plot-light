@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_HEIGHT_M, emptyGarden, newId, type Area, type Caster, type Garden, type LngLat, type PlantLogEntry } from "@plotlight/garden-format";
 import type { Climate } from "@plotlight/climate";
 import type { SunResult } from "@plotlight/sun";
-import { MapView, type Imagery, type Selection, type Tool } from "./map/MapView";
+import { MapView, type Imagery, type MapApi, type Selection, type Tool } from "./map/MapView";
 import { FindPanel } from "./panels/FindPanel";
 import { DrawPanel } from "./panels/DrawPanel";
 import { ShadePanel } from "./panels/ShadePanel";
 import { ReportPanel, type RunState } from "./panels/ReportPanel";
 import { downloadGarden, loadGarden, readGardenFile, saveGarden } from "./store";
-import { fetchShadeCasters, grow } from "./services/osm";
+import { fetchShadeCasters, grow, tileFeaturesToCasters } from "./services/osm";
 import { climateFor } from "./services/climate";
 import { runSun } from "./sun/runSun";
 
@@ -51,6 +51,7 @@ export function App() {
   const [climateError, setClimateError] = useState<string | null>(null);
   const [month, setMonth] = useState(() => new Date().getMonth());
   const fileInput = useRef<HTMLInputElement>(null);
+  const mapApi = useRef<MapApi | null>(null);
 
   const setGarden = useCallback((update: (g: Garden) => Garden) => {
     setGardenState((g) => {
@@ -115,15 +116,27 @@ export function App() {
     [step],
   );
 
-  const loadOsm = async () => {
+  const loadOsm = async (): Promise<{ count: number; partial: boolean }> => {
     const box = bboxOf(garden);
-    if (!box) return 0;
+    if (!box) return { count: 0, partial: false };
     // Shade can come from 40 m away: a 12 m tree in winter throws a long shadow.
-    const found = await fetchShadeCasters(grow(box, 40));
+    const area = grow(box, 40);
+    let found: Caster[];
+    let partial = false;
+    try {
+      found = await fetchShadeCasters(area);
+    } catch (err) {
+      // Overpass is down or refusing: fall back to buildings from the map tiles.
+      const tiles = mapApi.current?.tileBuildings() ?? [];
+      found = tileFeaturesToCasters(tiles, area);
+      if (found.length === 0) throw err;
+      partial = true;
+    }
     const known = new Set(garden.casters.map((c) => c.osmId).filter(Boolean));
-    const added = found.filter((c) => !known.has(c.osmId));
+    const knownRings = new Set(garden.casters.filter((c) => c.kind === "building").map((c) => JSON.stringify((c as { ring: LngLat[] }).ring)));
+    const added = found.filter((c) => !known.has(c.osmId) && !(c.kind === "building" && knownRings.has(JSON.stringify(c.ring))));
     setGarden((g) => ({ ...g, casters: [...g.casters, ...added] }));
-    return added.length;
+    return { count: added.length, partial };
   };
 
   const runReport = async () => {
@@ -271,7 +284,7 @@ export function App() {
         </footer>
       </aside>
       <main className="map-wrap">
-        <MapView garden={garden} tool={tool} imagery={imagery} selection={selection} heatmap={heatmap} flyTo={flyTo} onDrawn={onDrawn} onSelect={onSelect} />
+        <MapView onApi={(api) => (mapApi.current = api)} garden={garden} tool={tool} imagery={imagery} selection={selection} heatmap={heatmap} flyTo={flyTo} onDrawn={onDrawn} onSelect={onSelect} />
         {tool !== "none" && (
           <div className="map-banner">
             Drawing {tool === "boundary" ? "the garden outline" : `a ${tool}`} · Esc to cancel

@@ -4,7 +4,11 @@ import { DEFAULT_HEIGHT_M, newId, type Caster, type LngLat } from "@plotlight/ga
  * Buildings, walls, fences, hedges and trees from OpenStreetMap through the
  * Overpass API (data ODbL: credit "© OpenStreetMap contributors").
  */
-const ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+const ENDPOINTS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+];
 
 interface OsmElement {
   type: "node" | "way";
@@ -92,11 +96,58 @@ export async function fetchShadeCasters(bbox: [number, number, number, number]):
     try {
       const res = await fetch(url, { method: "POST", body: new URLSearchParams({ data: query }) });
       if (!res.ok) throw new Error(`Overpass ${res.status}`);
-      const json = (await res.json()) as { elements: OsmElement[] };
-      return elementsToCasters(json.elements ?? []);
+      // Overpass answers some failures with HTTP 200: an HTML page, or JSON
+      // with an "error" or a runtime-error "remark" and no data. Treat those as failures.
+      const text = await res.text();
+      let json: { elements?: OsmElement[]; error?: string; remark?: string };
+      try {
+        json = JSON.parse(text);
+      } catch {
+        throw new Error("Overpass sent an error page");
+      }
+      if (json.error || !Array.isArray(json.elements) || /error/i.test(json.remark ?? "")) {
+        throw new Error(json.error ?? json.remark ?? "Overpass sent no data");
+      }
+      return elementsToCasters(json.elements);
     } catch (err) {
       lastError = err;
     }
   }
-  throw new Error(`Couldn't reach OpenStreetMap to load buildings (${String(lastError)}). Try again, or draw them by hand.`);
+  throw new Error(`OpenStreetMap's Overpass servers didn't answer (${lastError instanceof Error ? lastError.message : String(lastError)}).`);
+}
+
+/** OpenMapTiles' fallback height when a building has neither height nor levels. */
+const OMT_DEFAULT_HEIGHT = 5;
+
+/**
+ * Buildings with heights from the OpenFreeMap vector tiles the map already
+ * loads (OpenMapTiles schema, OpenStreetMap data). A fallback for when
+ * Overpass is down: it has buildings only, no trees, walls or fences.
+ */
+export function tileFeaturesToCasters(features: { geometry: GeoJSON.Geometry; properties: Record<string, unknown> }[], bbox: [number, number, number, number]): Caster[] {
+  const [w, s, e, n] = bbox;
+  const seen = new Set<string>();
+  const out: Caster[] = [];
+  for (const f of features) {
+    const polys: LngLat[][][] = f.geometry.type === "Polygon" ? [f.geometry.coordinates as LngLat[][]] : f.geometry.type === "MultiPolygon" ? (f.geometry.coordinates as LngLat[][][]) : [];
+    for (const poly of polys) {
+      const outer = poly[0];
+      if (!outer || outer.length < 4) continue;
+      const key = outer.map((c) => `${c[0].toFixed(6)},${c[1].toFixed(6)}`).join(";");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!outer.some(([x, y]) => x >= w && x <= e && y >= s && y <= n)) continue;
+      const h = Number(f.properties.render_height);
+      const known = Number.isFinite(h) && h > 0 && h !== OMT_DEFAULT_HEIGHT;
+      out.push({
+        id: newId("building"),
+        kind: "building",
+        ring: outer.slice(0, -1),
+        heightM: known ? h : DEFAULT_HEIGHT_M.building,
+        heightSource: known ? "mapped" : "guessed",
+        osmId: `tile/${key.length}-${out.length}`,
+      });
+    }
+  }
+  return out;
 }
