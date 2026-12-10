@@ -1,0 +1,26 @@
+{
+  "name": "plotlight",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Open source garden site planner: sun hours, climate and plant picks for each area of a garden.",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @plotlight/web",
+    "build": "npm run build -w @plotlight/web",
+    "preview": "npm run preview -w @plotlight/web",
+    "test": "vitest run",
+    "typecheck": "tsc -b",
+    "e2e": "NODE_PATH=$(npm root -g) node e2e/walk.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

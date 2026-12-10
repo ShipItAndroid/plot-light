@@ -1,0 +1,19 @@
+Plotlight
+Copyright 2026 The Plotlight authors
+
+This product includes software licensed under the Apache License 2.0.
+
+Data credits (shown in the app where the data appears):
+- Map data © OpenStreetMap contributors, available under the Open Database
+  License (ODbL). Buildings, walls, fences, hedges and trees are loaded from
+  OpenStreetMap through the Overpass API.
+- Address search by Nominatim, © OpenStreetMap contributors.
+- Weather history from Open-Meteo.com, CC BY 4.0, based on ERA5 reanalysis
+  by Copernicus/ECMWF.
+- Aerial imagery: USGS The National Map (public domain); Esri World Imagery
+  (Powered by Esri; Esri, Maxar, Earthstar Geographics, and the GIS User
+  Community), used under Esri's terms.
+
+The plant list in data/plants/ is licensed under CC BY-SA 4.0.
+
+Building outlines and heights (fallback): OpenFreeMap (openfreemap.org), © OpenMapTiles, data © OpenStreetMap contributors (ODbL).
