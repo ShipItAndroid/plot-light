@@ -40,7 +40,10 @@ page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 await page.route(/arcgisonline|nationalmap/, (r) => r.fulfill({ body: TILE, contentType: "image/png" }));
 await page.route(/nominatim/, (r) => r.fulfill({ json: [{ display_name: "Test Street, Pasadena, CA", lat: String(LAT), lon: String(LNG) }] }));
 await page.route(/archive-api\.open-meteo/, (r) => r.fulfill({ json: climateFixture() }));
-await page.route(/overpass/, (r) => {
+await page.route(/openfreemap/, (r) => r.fulfill({ status: 404, body: "" }));
+// The first Overpass server refuses with HTTP 200, as overpass-api.de does; the app must try the next.
+await page.route(/overpass-api\.de/, (r) => r.fulfill({ json: { error: "Your queries are permanently banned" } }));
+await page.route(/overpass\.kumi/, (r) => {
   // A 7 m house south of the garden and a 10 m tree to its west.
   const m = 1 / 111000, mx = 1 / (111000 * Math.cos((LAT * Math.PI) / 180));
   const sq = (cx, cy, s) => [[cx - s, cy - s], [cx + s, cy - s], [cx + s, cy + s], [cx - s, cy + s], [cx - s, cy - s]].map(([x, y]) => ({ lon: LNG + x * mx, lat: LAT + y * m }));
