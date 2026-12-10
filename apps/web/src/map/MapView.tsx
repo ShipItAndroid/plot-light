@@ -6,6 +6,7 @@ import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
 import type { Garden, LngLat } from "@plotlight/garden-format";
 import { circlePolygon, LocalFrame, type SunResult } from "@plotlight/sun";
 import { renderHeatmap } from "./heatmap";
+import { BASE_LEVEL, esriDeepestLevel } from "./imageryDepth";
 
 export type Tool = "none" | "boundary" | "area" | "building" | "wall" | "fence" | "hedge" | "tree";
 export type Imagery = "usgs" | "esri";
@@ -43,6 +44,32 @@ const IMAGERY = {
     attribution: "Imagery: Powered by Esri. Sources: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
   },
 };
+
+/**
+ * Load Esri tiles as deep as they exist where the map is looking, and stop
+ * zooming one level past that, so the picture is stretched at most 2x.
+ */
+function followImageryDepth(map: maplibregl.Map) {
+  let level = BASE_LEVEL;
+  let seq = 0;
+  const check = async () => {
+    if (map.getZoom() < 15) return;
+    const { lng, lat } = map.getCenter();
+    const mine = ++seq;
+    const deepest = await esriDeepestLevel(lng, lat);
+    if (mine !== seq) return;
+    map.setMaxZoom(deepest + 1);
+    if (deepest === level) return;
+    level = deepest;
+    const visibility = map.getLayoutProperty("esri", "visibility");
+    map.removeLayer("esri");
+    map.removeSource("esri");
+    map.addSource("esri", { type: "raster", tileSize: 256, ...IMAGERY.esri, maxzoom: deepest });
+    map.addLayer({ id: "esri", type: "raster", source: "esri", layout: { visibility } }, "usgs");
+  };
+  map.on("moveend", () => void check());
+  void check();
+}
 
 const STYLE: StyleSpecification = {
   version: 8,
@@ -147,7 +174,7 @@ export function MapView({ garden, tool, imagery, selection, heatmap, flyTo, onDr
       style: STYLE,
       center: garden.center ?? [-98.5, 39.5],
       zoom: garden.center ? 19 : 3.5,
-      maxZoom: 21,
+      maxZoom: BASE_LEVEL + 1,
       attributionControl: false,
     });
     mapRef.current = map;
@@ -161,6 +188,7 @@ export function MapView({ garden, tool, imagery, selection, heatmap, flyTo, onDr
       // Start with the attribution folded to its (i) button on small screens.
       if (window.innerWidth < 820) el.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
       addGardenLayers(map);
+      followImageryDepth(map);
       const draw = new TerraDraw({
         adapter: new TerraDrawMapLibreGLAdapter({ map }),
         modes: [
