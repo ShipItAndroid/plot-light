@@ -9,7 +9,12 @@ import { renderHeatmap } from "./heatmap";
 import { BASE_LEVEL, esriDeepestLevel } from "./imageryDepth";
 
 export type Tool = "none" | "boundary" | "area" | "building" | "wall" | "fence" | "hedge" | "tree";
-export type Imagery = "usgs" | "esri";
+export type Imagery = "usgs" | "esri" | "mapbox";
+
+/** A public Mapbox token (pk.…), set at build time. Without it Mapbox imagery is not offered. */
+const MAPBOX_TOKEN: string | undefined = import.meta.env.VITE_MAPBOX_TOKEN || undefined;
+export const HAS_MAPBOX = Boolean(MAPBOX_TOKEN);
+const MAPBOX_MAXZOOM = 22;
 export interface Selection {
   kind: "area" | "caster";
   id: string;
@@ -49,6 +54,15 @@ const IMAGERY = {
  * Load Esri tiles as deep as they exist where the map is looking, and stop
  * zooming one level past that, so the picture is stretched at most 2x.
  */
+const esriDepth = new WeakMap<maplibregl.Map, number>();
+
+/** Stop zooming one level past the deepest real tiles of the imagery on screen. */
+function capZoom(map: maplibregl.Map) {
+  const shown = (id: string) => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none";
+  const deepest = shown("mapbox") ? MAPBOX_MAXZOOM : shown("usgs") ? IMAGERY.usgs.maxzoom : (esriDepth.get(map) ?? BASE_LEVEL);
+  map.setMaxZoom(deepest + 1);
+}
+
 function followImageryDepth(map: maplibregl.Map) {
   let level = BASE_LEVEL;
   let seq = 0;
@@ -58,7 +72,8 @@ function followImageryDepth(map: maplibregl.Map) {
     const mine = ++seq;
     const deepest = await esriDeepestLevel(lng, lat);
     if (mine !== seq) return;
-    map.setMaxZoom(deepest + 1);
+    esriDepth.set(map, deepest);
+    capZoom(map);
     if (deepest === level) return;
     level = deepest;
     const visibility = map.getLayoutProperty("esri", "visibility");
@@ -71,11 +86,26 @@ function followImageryDepth(map: maplibregl.Map) {
   void check();
 }
 
+const MAPBOX_ATTRIBUTION =
+  '<a href="https://www.mapbox.com/about/maps/" target="_blank">© Mapbox</a> <a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap</a> <a href="https://apps.mapbox.com/feedback/" target="_blank"><strong>Improve this map</strong></a> <a href="https://www.maxar.com/" target="_blank">© Maxar</a>';
+
 const STYLE: StyleSpecification = {
   version: 8,
   sources: {
     usgs: { type: "raster", tileSize: 256, ...IMAGERY.usgs },
     esri: { type: "raster", tileSize: 256, ...IMAGERY.esri },
+    // @2x tiles drawn at 256 px stay sharp on high-density screens.
+    ...(MAPBOX_TOKEN
+      ? {
+          mapbox: {
+            type: "raster" as const,
+            tileSize: 256,
+            maxzoom: MAPBOX_MAXZOOM,
+            tiles: [`https://api.mapbox.com/v4/mapbox.satellite/{z}/{x}/{y}@2x.jpg90?access_token=${MAPBOX_TOKEN}`],
+            attribution: MAPBOX_ATTRIBUTION,
+          },
+        }
+      : {}),
     // Building outlines and heights (OpenMapTiles schema), loaded but not drawn.
     ofm: { type: "vector", url: "https://tiles.openfreemap.org/planet", attribution: "OpenFreeMap © OpenMapTiles" },
   },
@@ -83,6 +113,7 @@ const STYLE: StyleSpecification = {
     { id: "bg", type: "background", paint: { "background-color": "#20302a" } },
     { id: "esri", type: "raster", source: "esri", layout: { visibility: "visible" } },
     { id: "usgs", type: "raster", source: "usgs", layout: { visibility: "none" } },
+    ...(MAPBOX_TOKEN ? [{ id: "mapbox", type: "raster" as const, source: "mapbox", layout: { visibility: "none" as const } }] : []),
     { id: "ofm-buildings", type: "fill", source: "ofm", "source-layer": "building", paint: { "fill-opacity": 0 } },
   ],
 };
@@ -260,6 +291,18 @@ export function MapView({ garden, tool, imagery, selection, heatmap, flyTo, onDr
     whenReady((map) => {
       map.setLayoutProperty("usgs", "visibility", imagery === "usgs" ? "visible" : "none");
       map.setLayoutProperty("esri", "visibility", imagery === "esri" ? "visible" : "none");
+      if (map.getLayer("mapbox")) map.setLayoutProperty("mapbox", "visibility", imagery === "mapbox" ? "visible" : "none");
+      capZoom(map);
+      let logo = map.getContainer().querySelector<HTMLAnchorElement>(".mapbox-logo");
+      if (!logo && imagery === "mapbox") {
+        logo = document.createElement("a");
+        logo.className = "mapbox-logo";
+        logo.href = "https://www.mapbox.com/";
+        logo.target = "_blank";
+        logo.setAttribute("aria-label", "Mapbox");
+        map.getContainer().appendChild(logo);
+      }
+      if (logo) logo.style.display = imagery === "mapbox" ? "block" : "none";
     });
   }, [imagery]);
 
