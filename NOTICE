@@ -17,3 +17,5 @@ Data credits (shown in the app where the data appears):
 The plant list in data/plants/ is licensed under CC BY-SA 4.0.
 
 Building outlines and heights (fallback): OpenFreeMap (openfreemap.org), © OpenMapTiles, data © OpenStreetMap contributors (ODbL).
+
+Aerial photos (when a Mapbox token is set): Mapbox Satellite, © Mapbox, © OpenStreetMap, © Maxar.

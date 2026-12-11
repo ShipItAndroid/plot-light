@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_HEIGHT_M, emptyGarden, newId, type Area, type Caster, type Garden, type LngLat, type PlantLogEntry } from "@plotlight/garden-format";
 import type { Climate } from "@plotlight/climate";
 import type { SunResult } from "@plotlight/sun";
-import { MapView, type Imagery, type MapApi, type Selection, type Tool } from "./map/MapView";
+import { HAS_MAPBOX, MapView, type Imagery, type MapApi, type Selection, type Tool } from "./map/MapView";
 import { FindPanel } from "./panels/FindPanel";
 import { DrawPanel } from "./panels/DrawPanel";
 import { ShadePanel } from "./panels/ShadePanel";
@@ -42,7 +42,7 @@ export function App() {
   const [step, setStep] = useState<Step>(() => (garden.areas.length ? "report" : garden.center ? "draw" : "find"));
   const [tool, setTool] = useState<Tool>("none");
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [imagery, setImagery] = useState<Imagery>("esri");
+  const [imagery, setImagery] = useState<Imagery>(HAS_MAPBOX ? "mapbox" : "esri");
   const [flyTo, setFlyTo] = useState<{ center: LngLat; zoom: number; key: number } | null>(null);
   const [sun, setSun] = useState<SunResult | null>(null);
   const [sunKey, setSunKey] = useState<string | null>(null);

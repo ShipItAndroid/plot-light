@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { searchAddress, type Place } from "../services/geocode";
-import type { Imagery } from "../map/MapView";
+import { HAS_MAPBOX, type Imagery } from "../map/MapView";
 
 interface Props {
   imagery: Imagery;
@@ -73,11 +73,16 @@ export function FindPanel({ imagery, onImagery, onPlace }: Props) {
       <div className="field">
         <span className="label">Aerial photo</span>
         <div className="segmented">
+          {HAS_MAPBOX && (
+            <button className={imagery === "mapbox" ? "on" : ""} onClick={() => onImagery("mapbox")}>
+              Mapbox, sharpest
+            </button>
+          )}
           <button className={imagery === "esri" ? "on" : ""} onClick={() => onImagery("esri")}>
-            Esri, worldwide
+            Esri
           </button>
           <button className={imagery === "usgs" ? "on" : ""} onClick={() => onImagery("usgs")}>
-            USGS, US only
+            USGS
           </button>
         </div>
         <p className="hint">Photos can be a few years old. Trust what you see in your garden over the photo.</p>

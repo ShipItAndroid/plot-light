@@ -48,7 +48,7 @@ e2e/                      browser walk
 
 | What | Source | Terms |
 | --- | --- | --- |
-| Aerial photos | Esri World Imagery; USGS The National Map | Esri terms; public domain |
+| Aerial photos | Mapbox Satellite (when `VITE_MAPBOX_TOKEN` is set); Esri World Imagery; USGS The National Map | Mapbox terms; Esri terms; public domain |
 | Address search | Nominatim, OpenStreetMap | ODbL; light use only |
 | Buildings, walls, fences, trees | OpenStreetMap via Overpass | ODbL |
 | Weather history | Open-Meteo, ERA5 | CC BY 4.0 |
